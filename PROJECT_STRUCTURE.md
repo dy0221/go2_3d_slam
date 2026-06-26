@@ -214,6 +214,15 @@ Typical build command from the workspace root:
 colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
 ```
 
+If the machine freezes during compilation, use the conservative build script:
+
+```bash
+./safe_colcon_build.sh
+```
+
+It builds one package at a time and limits package-level compilation to two
+jobs. See `BUILD_TROUBLESHOOTING.md` for details.
+
 Then source:
 
 ```bash

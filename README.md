@@ -32,6 +32,13 @@ In a terminal, go to the folder and compile.
 cd autonomy_stack_go2
 colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
 ```
+If the computer becomes unresponsive during the build, use the conservative
+build script from the workspace root:
+```
+./safe_colcon_build.sh
+```
+This limits colcon to one package at a time and limits CMake/Make compilation
+parallelism to two jobs. See `BUILD_TROUBLESHOOTING.md` for details.
 Download a [Unity environment model for Go2](https://drive.google.com/drive/folders/1CeAA5aeXCk8Sh3ZuJR7UME6sQZFuaorf?usp=sharing) and unzip to the 'src/base_autonomy/vehicle_simulator/mesh/unity' folder. The environment model files should look like below.
 
 mesh/<br>
@@ -136,6 +143,12 @@ In a terminal, go to the folder and compile.
 cd autonomy_stack_go2
 colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
 ```
+If the computer becomes unresponsive during the build, use:
+```
+./safe_colcon_build.sh
+```
+See `BUILD_TROUBLESHOOTING.md` for why this may happen on an external computer
+even if the same repository builds on the Go2.
 
 #### 2) On External Computer
 
@@ -171,6 +184,8 @@ To launch the system with route planner, use the command line below instead.
 ```
 ./system_real_robot_with_route_planner.sh
 ```
+To run computation on the Go2 while opening RViz2 on a laptop/control station,
+see `REAL_ROBOT_REMOTE_RVIZ.md`.
 Users can follow the same operations as in the simulation setup to navigate Go2 in the environment. Please refer to the Simulation Setup section for operating the system in the *smart joystick mode*, *waypoint mode*, and *manual mode*. To launch the camera driver, in a separate terminal, go to the repository folder and use the command lines below. The camera driver takes an H.264 video stream and publishes images on the '/camera/image/raw' topic.
 ```
 source install/setup.bash

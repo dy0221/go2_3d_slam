@@ -1,6 +1,7 @@
 import yaml
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch_ros.actions import Node, SetParameter
@@ -12,6 +13,7 @@ def generate_launch_description():
     return LaunchDescription([
         SetParameter(name='use_sim_time', value='false'),
         DeclareLaunchArgument('config', default_value='default'),
+        DeclareLaunchArgument('rviz', default_value='true'),
 
         Node(
             package='far_planner',
@@ -38,6 +40,7 @@ def generate_launch_description():
             package='rviz2',
             executable='rviz2',
             name='far_rviz',
+            condition=IfCondition(LaunchConfiguration('rviz')),
             arguments=['-d', 
                 PythonExpression([
                 '"', 

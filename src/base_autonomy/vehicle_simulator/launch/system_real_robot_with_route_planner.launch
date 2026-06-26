@@ -7,6 +7,7 @@
   <arg name="vehicleX" default="0.0"/>
   <arg name="vehicleY" default="0.0"/>
   <arg name="checkTerrainConn" default="true"/>
+  <arg name="startRviz" default="true"/>
 
   <node pkg="joy" exec="joy_node" name="ps3_joy" output="screen" >
     <param name="dev" value="/dev/input/js0" />
@@ -42,7 +43,9 @@
     <arg name="world_name" value="$(var world_name)"/>
   </include> -->
 
-  <include file="$(find-pkg-share far_planner)/launch/far_planner.launch" />
+  <include file="$(find-pkg-share far_planner)/launch/far_planner.launch">
+    <arg name="rviz" value="$(var startRviz)"/>
+  </include>
 
   <!-- <node launch-prefix="nice" pkg="rviz2" exec="rviz2" name="rvizGA" args="-d $(find-pkg-share vehicle_simulator)/rviz/vehicle_simulator.rviz"/> -->
 
