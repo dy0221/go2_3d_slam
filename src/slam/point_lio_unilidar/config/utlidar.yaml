@@ -5,8 +5,8 @@
         use_imu_as_input: true
         runtime_pos_log_enable: false
 
-        filter_size_surf_min: 0.2
-        filter_size_map_min: 0.2
+        filter_size_surf_min: 0.4
+        filter_size_map_min: 0.4
 
         common:
             lid_topic: "/utlidar/transformed_cloud" 
@@ -44,7 +44,7 @@
             plane_thr: 0.1 # 0.05, the threshold for plane criteria, the smaller, the flatter a plane
             match_s: 81.0
             fov_degree: 180.0 
-            det_range: 100.0
+            det_range: 50.0
             gravity_align: false # true to align the z axis of world frame with the direction of gravity, and the gravity direction should be specified below
             gravity: [0.0, 0.0, 0.0] # [0.0, 9.810, 0.0] # gravity to be aligned
             gravity_init: [0.0, 0.0, 0.0] # [0.0, 9.810, 0.0] # # preknown gravity in the first IMU body frame, use when imu_en is false or start from a non-stationary state
