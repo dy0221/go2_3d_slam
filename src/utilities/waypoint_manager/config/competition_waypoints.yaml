@@ -1,0 +1,13 @@
+waypoints:
+  - name: wp1
+    x: 1.0
+    y: 0.0
+    z: 0.0
+    wait_after_reached: 0.5
+
+  - name: wp2
+    x: 2.0
+    y: 0.0
+    z: 0.0
+    wait_after_reached: 0.5
+

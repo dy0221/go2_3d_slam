@@ -314,3 +314,263 @@ and built with:
 ```bash
 colcon build --packages-select waypoint_manager --symlink-install
 ```
+
+## Verified Topic-Based Operation
+
+The topic-based waypoint flow was tested on the real Go2 setup.
+
+### Key Finding
+
+Publishing only `/way_point` is not sufficient in the current base autonomy
+stack. The waypoint target is received, but `/cmd_vel` can remain zero because
+the existing `localPlanner` and `pathFollower` also depend on joystick/autonomy
+input.
+
+This was confirmed by publishing:
+
+```text
+/waypoint_goal -> waypoint_manager -> /way_point
+```
+
+and observing:
+
+```text
+/way_point published correctly
+/waypoint_reached stayed false
+/cmd_vel stayed all zeros
+```
+
+Manually publishing the same `/joy` message used by the RViz `WaypointTool`
+caused the robot to move:
+
+```bash
+ros2 topic pub --once /joy sensor_msgs/msg/Joy \
+  "{axes: [0.0, 0.0, -1.0, 0.0, 1.0, 1.0, 0.0, 0.0], buttons: [0,0,0,0,0,0,0,1,0,0,0]}"
+```
+
+Therefore, `waypoint_manager` was updated to automatically publish `/joy` while
+a waypoint is active.
+
+### Confirmed Current Behavior
+
+After updating `waypoint_manager` to publish both `/way_point` and `/joy`, the
+robot moved correctly from a topic-only waypoint command. This confirms that
+RViz is not required for waypoint execution when using the manager.
+
+Current working flow:
+
+```text
+/waypoint_goal
+  -> waypoint_manager
+    -> /way_point
+    -> /joy
+      -> localPlanner
+      -> pathFollower
+      -> /cmd_vel
+      -> /api/sport/request
+      -> Go2 moves
+```
+
+### Commands Used For Verification
+
+Build only the manager package:
+
+```bash
+colcon build --packages-select waypoint_manager --symlink-install
+source install/setup.bash
+```
+
+Run the robot stack without RViz:
+
+```bash
+./system_real_robot_no_rviz.sh
+```
+
+Run the waypoint manager:
+
+```bash
+ros2 run waypoint_manager waypoint_manager
+```
+
+The updated manager log should include `joy=/joy`:
+
+```text
+Waypoint manager ready: /waypoint_goal -> /way_point, joy=/joy, odom=/state_estimation
+```
+
+Send a waypoint command:
+
+```bash
+ros2 topic pub --once /waypoint_goal geometry_msgs/msg/PointStamped \
+  "{header: {frame_id: 'map'}, point: {x: 1.0, y: 0.0, z: 0.0}}"
+```
+
+Monitor arrival and distance:
+
+```bash
+ros2 topic echo /waypoint_reached
+ros2 topic echo /waypoint_distance
+ros2 topic echo /waypoint_status
+```
+
+Monitor whether the base stack is producing motion commands:
+
+```bash
+ros2 topic echo /cmd_vel
+```
+
+### Current Position Check On Foxy
+
+On ROS 2 Foxy, this field-specific echo command may fail:
+
+```bash
+ros2 topic echo --once /state_estimation pose.pose.position
+```
+
+Use the full message instead:
+
+```bash
+ros2 topic echo --once /state_estimation
+```
+
+Then read:
+
+```text
+pose:
+  pose:
+    position:
+      x: ...
+      y: ...
+      z: ...
+```
+
+or filter with:
+
+```bash
+ros2 topic echo --once /state_estimation | grep -A 4 "position:"
+```
+
+## Topic-Based Waypoint Sequence Runner
+
+A sequence runner was added to run a fixed list of competition waypoints above
+the topic-based `waypoint_manager`.
+
+New files:
+
+```text
+src/utilities/waypoint_manager/waypoint_manager/waypoint_sequence_runner.py
+src/utilities/waypoint_manager/config/competition_waypoints.yaml
+```
+
+`setup.py` was updated so the runner can be launched with:
+
+```bash
+ros2 run waypoint_manager waypoint_sequence_runner
+```
+
+### Intended Layering
+
+The runner does not publish directly to the base autonomy stack. It sends goals
+to the existing manager:
+
+```text
+competition_waypoints.yaml
+  -> waypoint_sequence_runner
+    -> /waypoint_goal
+      -> waypoint_manager
+        -> /way_point
+        -> /joy
+          -> localPlanner/pathFollower
+```
+
+This keeps the single-waypoint execution and arrival checking in
+`waypoint_manager`, while `waypoint_sequence_runner` only decides which waypoint
+to send next.
+
+### Waypoint File Format
+
+Example:
+
+```yaml
+waypoints:
+  - name: wp1
+    x: 1.0
+    y: 0.0
+    z: 0.0
+    wait_after_reached: 0.5
+
+  - name: wp2
+    x: 2.0
+    y: 0.0
+    z: 0.0
+    wait_after_reached: 0.5
+```
+
+The coordinates are absolute map-frame coordinates. This matches the current
+`/way_point` behavior.
+
+### Runner Behavior
+
+The runner:
+
+- Loads the YAML waypoint list.
+- Publishes the current target on `/waypoint_goal`.
+- Waits for `/waypoint_reached == true`.
+- Ignores reached messages for `min_travel_time` seconds after sending a new
+  target to reduce stale-topic false positives.
+- Waits `wait_after_reached` seconds if configured.
+- Sends the next waypoint.
+- Publishes progress text on `/waypoint_sequence_status`.
+
+Default runner parameters:
+
+```text
+waypoint_file: required
+goal_topic: /waypoint_goal
+reached_topic: /waypoint_reached
+distance_topic: /waypoint_distance
+sequence_status_topic: /waypoint_sequence_status
+frame_id: map
+start_delay: 1.0
+min_travel_time: 1.0
+republish_goal_count: 3
+republish_goal_period: 0.2
+loop: false
+auto_start: true
+```
+
+### Example Execution
+
+Terminal 1:
+
+```bash
+./system_real_robot_no_rviz.sh
+```
+
+Terminal 2:
+
+```bash
+ros2 run waypoint_manager waypoint_manager
+```
+
+Terminal 3:
+
+```bash
+ros2 run waypoint_manager waypoint_sequence_runner --ros-args \
+  -p waypoint_file:=/home/unitree/dy_ws_3d/src/utilities/waypoint_manager/config/competition_waypoints.yaml
+```
+
+Monitor sequence progress:
+
+```bash
+ros2 topic echo /waypoint_sequence_status
+```
+
+The runner was checked with Python compilation and the package was rebuilt:
+
+```bash
+python3 -m py_compile \
+  src/utilities/waypoint_manager/waypoint_manager/waypoint_sequence_runner.py
+
+colcon build --packages-select waypoint_manager --symlink-install
+```
