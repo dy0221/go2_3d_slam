@@ -108,6 +108,7 @@ double slowInitTime = 0;
 double stopInitTime = false;
 int pathPointID = 0;
 bool pathInit = false;
+bool goalReached = false;
 bool navFwd = true;
 double switchTime = 0;
 
@@ -159,6 +160,7 @@ void pathHandler(const nav_msgs::msg::Path::ConstSharedPtr pathIn)
 
   pathPointID = 0;
   pathInit = true;
+  goalReached = false;
 }
 
 void joystickHandler(const sensor_msgs::msg::Joy::ConstSharedPtr joy)
@@ -319,6 +321,9 @@ int main(int argc, char** argv)
       float endDisX = path.poses[pathSize - 1].pose.position.x - vehicleXRel;
       float endDisY = path.poses[pathSize - 1].pose.position.y - vehicleYRel;
       float endDis = sqrt(endDisX * endDisX + endDisY * endDisY);
+      if (pathSize <= 1 || endDis < stopDisThre) {
+        goalReached = true;
+      }
 
       float disX, disY, dis;
       while (pathPointID < pathSize - 1) {
@@ -367,13 +372,17 @@ int main(int argc, char** argv)
       if (vehicleYawRate > maxYawRate * PI / 180.0) vehicleYawRate = maxYawRate * PI / 180.0;
       else if (vehicleYawRate < -maxYawRate * PI / 180.0) vehicleYawRate = -maxYawRate * PI / 180.0;
 
-      if (joySpeed2 == 0 && !autonomyMode) {
+      if (goalReached) {
+        joySpeed2 = 0;
+        vehicleSpeed = 0;
+        vehicleYawRate = 0;
+      } else if (joySpeed2 == 0 && !autonomyMode) {
         vehicleYawRate = maxYawRate * joyYaw * PI / 180.0;
       } else if (pathSize <= 1 || (dis < stopDisThre && noRotAtGoal)) {
         vehicleYawRate = 0;
       }
 
-      if (pathSize <= 1) {
+      if (goalReached || pathSize <= 1) {
         joySpeed2 = 0;
       } else if (endDis / slowDwnDisThre < joySpeed) {
         joySpeed2 *= endDis / slowDwnDisThre;
@@ -383,7 +392,10 @@ int main(int argc, char** argv)
       if (odomTime < slowInitTime + slowTime1 && slowInitTime > 0) joySpeed3 *= slowRate1;
       else if (odomTime < slowInitTime + slowTime1 + slowTime2 && slowInitTime > 0) joySpeed3 *= slowRate2;
 
-      if ((fabs(dirDiff) < dirDiffThre || (dis < goalCloseDis && fabs(dirDiff) < omniDirDiffThre))  && dis > stopDisThre) {
+      if (goalReached) {
+        vehicleSpeed = 0;
+        vehicleYawRate = 0;
+      } else if ((fabs(dirDiff) < dirDiffThre || (dis < goalCloseDis && fabs(dirDiff) < omniDirDiffThre))  && dis > stopDisThre) {
         if (vehicleSpeed < joySpeed3) vehicleSpeed += maxAccel / 100.0;
         else if (vehicleSpeed > joySpeed3) vehicleSpeed -= maxAccel / 100.0;
       } else {

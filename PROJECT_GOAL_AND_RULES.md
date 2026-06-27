@@ -283,6 +283,16 @@ axes:    [0.0, 0.0, -1.0, 0.0, 1.0, 1.0, 0.0, 0.0]
 buttons: [0,   0,   0,    0,   0,   0,   0,   1,   0, 0, 0]
 ```
 
+After arrival, the manager publishes stop joy messages because simply stopping
+`/joy` publication can leave `pathFollower` with the last forward joystick
+input. Stop joy uses:
+
+```text
+axes[4] = 0.0
+```
+
+The number of stop joy messages is controlled by `stop_joy_publish_count`.
+
 Default arrival condition:
 
 ```text
@@ -301,6 +311,7 @@ publish_joy
 joy_topic
 joy_speed_axis
 joy_yaw_axis
+stop_joy_publish_count
 ```
 
 The first prototype was syntax-checked with:

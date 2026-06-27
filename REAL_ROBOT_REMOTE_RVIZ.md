@@ -97,3 +97,5 @@ rviz2 -d install/far_planner/share/far_planner/rviz/default.rviz
   route planning but RViz should stay on the laptop.
 - If RViz opens but shows no data, first check ROS2 network visibility with
   `ros2 topic list` on the laptop.
+- If the robot passes the selected goal and keeps moving, see
+  `NAVIGATION_TROUBLESHOOTING.md`.

@@ -297,6 +297,41 @@ reached wp1 distance=0.323
 ros2 run waypoint_manager waypoint_manager --ros-args -p xy_tolerance:=0.3
 ```
 
+## 도착 시 정지 동작
+
+`waypoint_manager`는 waypoint가 active인 동안 `/joy`에 전진 입력을 보냅니다.
+
+```text
+axes[4] = joy_speed_axis
+```
+
+도착 후 단순히 `/joy` publish를 중단하면, 기존 `pathFollower`가 마지막 전진
+입력을 계속 사용할 수 있습니다. 그러면 `/cmd_vel`이 0으로 떨어지지 않고 로봇이
+더 움직일 수 있습니다.
+
+이를 막기 위해 현재 `waypoint_manager`는 도착 판정 후 정지용 `/joy`를 여러 번
+publish합니다.
+
+정지 joy의 핵심:
+
+```text
+axes[4] = 0.0
+```
+
+관련 파라미터:
+
+```text
+stop_joy_publish_count
+```
+
+기본값은 `10`입니다. 도착 후에도 더 밀고 가는 현상이 있으면 값을 키울 수 있습니다.
+
+```bash
+ros2 run waypoint_manager waypoint_manager --ros-args \
+  -p joy_speed_axis:=0.3 \
+  -p stop_joy_publish_count:=20
+```
+
 ## 왜 /joy도 같이 보내는가
 
 처음에는 `/way_point`만 보내면 될 것처럼 보였지만, 실제 테스트에서 `/way_point`

@@ -32,6 +32,7 @@ class WaypointManager(Node):
         self.declare_parameter('publish_joy', True)
         self.declare_parameter('joy_speed_axis', 1.0)
         self.declare_parameter('joy_yaw_axis', 0.0)
+        self.declare_parameter('stop_joy_publish_count', 10)
         self.declare_parameter('require_stop', False)
         self.declare_parameter('stopped_linear_threshold', 0.03)
         self.declare_parameter('stopped_angular_threshold', 0.05)
@@ -51,6 +52,8 @@ class WaypointManager(Node):
         self.publish_joy_enabled = bool(self.get_parameter('publish_joy').value)
         self.joy_speed_axis = float(self.get_parameter('joy_speed_axis').value)
         self.joy_yaw_axis = float(self.get_parameter('joy_yaw_axis').value)
+        self.stop_joy_publish_count = int(
+            self.get_parameter('stop_joy_publish_count').value)
         self.require_stop = bool(self.get_parameter('require_stop').value)
         self.stopped_linear_threshold = float(
             self.get_parameter('stopped_linear_threshold').value)
@@ -62,6 +65,7 @@ class WaypointManager(Node):
         self.last_cmd_vel = None
         self.active = False
         self.reach_start_time = None
+        self.pending_stop_joy_count = 0
 
         self.goal_sub = self.create_subscription(
             PointStamped, self.goal_topic, self.goal_callback, 10)
@@ -99,6 +103,7 @@ class WaypointManager(Node):
 
         self.active = True
         self.reach_start_time = None
+        self.pending_stop_joy_count = 0
         self.publish_reached(False)
         self.publish_status('active')
         self.publish_waypoint()
@@ -117,6 +122,7 @@ class WaypointManager(Node):
 
     def timer_callback(self):
         if not self.active or self.target is None:
+            self.publish_pending_stop_joy()
             return
 
         self.publish_waypoint()
@@ -147,8 +153,11 @@ class WaypointManager(Node):
             held = (now - self.reach_start_time).nanoseconds / 1e9
             if held >= self.hold_time:
                 self.active = False
+                self.pending_stop_joy_count = max(
+                    self.stop_joy_publish_count, 0)
                 self.publish_reached(True)
                 self.publish_status('reached')
+                self.publish_pending_stop_joy()
                 self.get_logger().info(
                     'Waypoint reached: distance_xy=%.3f distance_z=%.3f' %
                     (distance_xy, distance_z))
@@ -180,6 +189,33 @@ class WaypointManager(Node):
             -1.0,
             self.joy_yaw_axis,
             self.joy_speed_axis,
+            1.0,
+            0.0,
+            0.0,
+        ]
+        msg.buttons = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]
+        self.joy_pub.publish(msg)
+
+    def publish_pending_stop_joy(self):
+        if self.pending_stop_joy_count <= 0:
+            return
+
+        self.publish_stop_joy()
+        self.pending_stop_joy_count -= 1
+
+    def publish_stop_joy(self):
+        if not self.publish_joy_enabled:
+            return
+
+        msg = Joy()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = 'waypoint_manager_stop'
+        msg.axes = [
+            0.0,
+            0.0,
+            -1.0,
+            0.0,
+            0.0,
             1.0,
             0.0,
             0.0,
