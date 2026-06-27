@@ -240,6 +240,9 @@ Internal output to the existing autonomy stack:
 ```text
 /way_point
 geometry_msgs/msg/PointStamped
+
+/joy
+sensor_msgs/msg/Joy
 ```
 
 Monitoring inputs:
@@ -268,6 +271,18 @@ std_msgs/msg/String
 The manager republishes the active `/waypoint_goal` to `/way_point` at a fixed
 rate and computes distance to the target using `/state_estimation`.
 
+It also publishes a `/joy` message matching the RViz `WaypointTool` navigation
+command while a waypoint is active. This is required because `/way_point` alone
+sets the target position, but the existing `localPlanner` and `pathFollower`
+also need joystick/autonomy input to produce nonzero `/cmd_vel`.
+
+Default active navigation joy message:
+
+```text
+axes:    [0.0, 0.0, -1.0, 0.0, 1.0, 1.0, 0.0, 0.0]
+buttons: [0,   0,   0,    0,   0,   0,   0,   1,   0, 0, 0]
+```
+
 Default arrival condition:
 
 ```text
@@ -282,6 +297,10 @@ hold_time
 z_tolerance
 require_stop
 publish_rate
+publish_joy
+joy_topic
+joy_speed_axis
+joy_yaw_axis
 ```
 
 The first prototype was syntax-checked with:

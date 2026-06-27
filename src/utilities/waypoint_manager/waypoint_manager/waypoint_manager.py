@@ -7,6 +7,7 @@ from rclpy.node import Node
 from geometry_msgs.msg import PointStamped
 from geometry_msgs.msg import TwistStamped
 from nav_msgs.msg import Odometry
+from sensor_msgs.msg import Joy
 from std_msgs.msg import Bool
 from std_msgs.msg import Float32
 from std_msgs.msg import String
@@ -18,6 +19,7 @@ class WaypointManager(Node):
 
         self.declare_parameter('goal_topic', '/waypoint_goal')
         self.declare_parameter('waypoint_topic', '/way_point')
+        self.declare_parameter('joy_topic', '/joy')
         self.declare_parameter('odom_topic', '/state_estimation')
         self.declare_parameter('cmd_vel_topic', '/cmd_vel')
         self.declare_parameter('reached_topic', '/waypoint_reached')
@@ -27,12 +29,16 @@ class WaypointManager(Node):
         self.declare_parameter('xy_tolerance', 0.5)
         self.declare_parameter('z_tolerance', -1.0)
         self.declare_parameter('hold_time', 0.5)
+        self.declare_parameter('publish_joy', True)
+        self.declare_parameter('joy_speed_axis', 1.0)
+        self.declare_parameter('joy_yaw_axis', 0.0)
         self.declare_parameter('require_stop', False)
         self.declare_parameter('stopped_linear_threshold', 0.03)
         self.declare_parameter('stopped_angular_threshold', 0.05)
 
         self.goal_topic = self.get_parameter('goal_topic').value
         self.waypoint_topic = self.get_parameter('waypoint_topic').value
+        self.joy_topic = self.get_parameter('joy_topic').value
         self.odom_topic = self.get_parameter('odom_topic').value
         self.cmd_vel_topic = self.get_parameter('cmd_vel_topic').value
         self.reached_topic = self.get_parameter('reached_topic').value
@@ -42,6 +48,9 @@ class WaypointManager(Node):
         self.xy_tolerance = float(self.get_parameter('xy_tolerance').value)
         self.z_tolerance = float(self.get_parameter('z_tolerance').value)
         self.hold_time = float(self.get_parameter('hold_time').value)
+        self.publish_joy_enabled = bool(self.get_parameter('publish_joy').value)
+        self.joy_speed_axis = float(self.get_parameter('joy_speed_axis').value)
+        self.joy_yaw_axis = float(self.get_parameter('joy_yaw_axis').value)
         self.require_stop = bool(self.get_parameter('require_stop').value)
         self.stopped_linear_threshold = float(
             self.get_parameter('stopped_linear_threshold').value)
@@ -63,6 +72,8 @@ class WaypointManager(Node):
 
         self.waypoint_pub = self.create_publisher(
             PointStamped, self.waypoint_topic, 10)
+        self.joy_pub = self.create_publisher(
+            Joy, self.joy_topic, 10)
         self.reached_pub = self.create_publisher(
             Bool, self.reached_topic, 10)
         self.distance_pub = self.create_publisher(
@@ -75,8 +86,9 @@ class WaypointManager(Node):
 
         self.publish_status('idle')
         self.get_logger().info(
-            'Waypoint manager ready: %s -> %s, odom=%s' %
-            (self.goal_topic, self.waypoint_topic, self.odom_topic))
+            'Waypoint manager ready: %s -> %s, joy=%s, odom=%s' %
+            (self.goal_topic, self.waypoint_topic, self.joy_topic,
+             self.odom_topic))
 
     def goal_callback(self, msg):
         self.target = PointStamped()
@@ -90,6 +102,7 @@ class WaypointManager(Node):
         self.publish_reached(False)
         self.publish_status('active')
         self.publish_waypoint()
+        self.publish_navigation_joy()
 
         self.get_logger().info(
             'New waypoint: frame=%s x=%.3f y=%.3f z=%.3f' %
@@ -107,6 +120,7 @@ class WaypointManager(Node):
             return
 
         self.publish_waypoint()
+        self.publish_navigation_joy()
 
         if self.current_odom is None:
             self.publish_status('waiting_for_odom')
@@ -152,6 +166,26 @@ class WaypointManager(Node):
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.point = self.target.point
         self.waypoint_pub.publish(msg)
+
+    def publish_navigation_joy(self):
+        if not self.publish_joy_enabled:
+            return
+
+        msg = Joy()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = 'waypoint_manager'
+        msg.axes = [
+            0.0,
+            0.0,
+            -1.0,
+            self.joy_yaw_axis,
+            self.joy_speed_axis,
+            1.0,
+            0.0,
+            0.0,
+        ]
+        msg.buttons = [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]
+        self.joy_pub.publish(msg)
 
     def compute_distance(self):
         pose = self.current_odom.pose.pose.position
