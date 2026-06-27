@@ -527,10 +527,12 @@ Default runner parameters:
 ```text
 waypoint_file: required
 goal_topic: /waypoint_goal
+odom_topic: /state_estimation
 reached_topic: /waypoint_reached
 distance_topic: /waypoint_distance
 sequence_status_topic: /waypoint_sequence_status
 frame_id: map
+coordinate_mode: map
 start_delay: 1.0
 min_travel_time: 1.0
 republish_goal_count: 3
@@ -574,3 +576,87 @@ python3 -m py_compile \
 
 colcon build --packages-select waypoint_manager --symlink-install
 ```
+
+### Verified Sequence Runner Operation
+
+The sequence runner was tested on the real Go2 setup with two waypoints.
+
+Observed runner log:
+
+```text
+loaded 2 waypoint(s) from .../competition_waypoints.yaml
+sent 1/2 wp1 x=1.000 y=0.000 z=0.000
+reached wp1 distance=0.323
+sent 2/2 wp2 x=-1.000 y=0.000 z=0.000
+reached wp2 distance=0.364
+sequence complete
+```
+
+This confirms the complete topic-based sequence flow works:
+
+```text
+waypoint_sequence_runner
+  -> /waypoint_goal
+  -> waypoint_manager
+  -> /way_point + /joy
+  -> localPlanner/pathFollower
+  -> Go2 moves
+  -> /waypoint_reached
+  -> next waypoint
+  -> sequence complete
+```
+
+The `distance=0.323` and `distance=0.364` values are acceptable with the current
+default `waypoint_manager` arrival tolerance:
+
+```text
+xy_tolerance = 0.5 m
+```
+
+Therefore, the current system can run a fixed competition waypoint list without
+RViz, assuming the waypoint coordinates are recorded in the same map frame from
+the same starting location.
+
+Important reminder:
+
+- Waypoint coordinates are absolute map-frame coordinates, not relative
+  distances.
+- `x=1.0, y=0.0` means "go to map coordinate `(1.0, 0.0)`", not "move forward
+  1 meter from the current pose".
+- For competition use, record `/state_estimation` positions at desired points
+  and place those absolute coordinates into `competition_waypoints.yaml`.
+
+### Initial-Origin Coordinate Mode
+
+`waypoint_sequence_runner` also supports interpreting YAML coordinates relative
+to the robot pose at runner startup:
+
+```bash
+ros2 run waypoint_manager waypoint_sequence_runner --ros-args \
+  -p waypoint_file:=/home/unitree/dy_ws_3d/src/utilities/waypoint_manager/config/competition_waypoints.yaml \
+  -p coordinate_mode:=initial
+```
+
+In this mode, the runner waits for `/state_estimation`, stores the first pose as
+the origin, and transforms each YAML waypoint into a map-frame goal before
+publishing `/waypoint_goal`.
+
+Transform:
+
+```text
+map_x = origin_x + cos(origin_yaw) * local_x - sin(origin_yaw) * local_y
+map_y = origin_y + sin(origin_yaw) * local_x + cos(origin_yaw) * local_y
+map_z = origin_z + local_z
+```
+
+This transform was checked with simple cases:
+
+```text
+yaw 0 deg:   local forward x=1 -> map +x
+yaw 90 deg:  local forward x=1 -> map +y
+yaw 90 deg:  local left y=1    -> map -x
+yaw 180 deg: local forward x=1 -> map -x
+```
+
+Use this mode when the waypoint file should describe the course relative to the
+robot's initial starting pose instead of absolute SLAM/map coordinates.
